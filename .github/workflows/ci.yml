@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  build:
+    name: Build and Test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go-version: ["1.24", "1.25", "1.26"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: ${{ matrix.go-version }}
+
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ matrix.go-version }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-${{ matrix.go-version }}-
+
+      - name: Verify go version
+        run: go version
+
+      - name: Run tests and build for each module
+        run: |
+          set -e
+          modules=("banking-system" "Basics" "timeZone-assignment")
+          for m in "${modules[@]}"; do
+            if [ -d "$m" ]; then
+              echo "\n==> Module: $m"
+              cd "$m"
+              echo "Running go test..."
+              go test ./...
+              echo "Running go build..."
+              go build ./...
+              cd - >/dev/null
+            else
+              echo "Skipping missing module: $m"
+            fi
+          done
+
+      - name: Run golangci-lint (optional)
+        uses: golangci/golangci-lint-action@v4
+        with:
+          version: v1.59.0
+          args: ./...
+
